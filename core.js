@@ -163,8 +163,9 @@ document.addEventListener('focusout', () => { if (pendingRender) { pendingRender
 function sinDb() {
   return '<div class="card note warn"><b>Esta página necesita abrirse desde Claude</b> para poder guardar tus datos. Ábrela desde el enlace de la libreta en tu cuenta.</div>';
 }
-const TABS = [['hoy', 'Hoy'], ['semana', 'Semana'], ['notas', 'Evaluaciones'], ['cobros', 'Cobros'], ['grupos', 'Grupos'], ['avance', 'Avance'], ['temario', 'Plan'], ['ajustes', 'Ajustes'], ['mas', 'Más']];
+const TABS = [['hoy', 'Hoy'], ['preparar', 'Preparar'], ['semana', 'Semana'], ['notas', 'Evaluaciones'], ['cobros', 'Cobros'], ['grupos', 'Grupos'], ['avance', 'Avance'], ['temario', 'Plan'], ['ajustes', 'Ajustes'], ['mas', 'Más']];
 const ICON = {
+  preparar: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 12.5l2.300 2.300 4.700-4.800"/>',
   hoy: '<path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/>', semana: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   notas: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>', cobros: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
   grupos: '<circle cx="9" cy="9" r="3"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5"/><path d="M16 6.5a3 3 0 010 5M18 14.5c2 .7 3 2.300 3 4.5"/>', avance: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
@@ -172,10 +173,10 @@ const ICON = {
   mas: '<circle cx="5" cy="12" r="1.600"/><circle cx="12" cy="12" r="1.600"/><circle cx="19" cy="12" r="1.600"/>'
 };
 const ico = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round">' + ICON[k] + '</svg>';
-const MOVIL = ['hoy', 'semana', 'notas', 'cobros', 'mas'];
+const MOVIL = ['hoy', 'preparar', 'semana', 'notas', 'cobros', 'mas'];
 function renderNav() {
   const enMas = MOVIL.indexOf(S.view) < 0;
-  $('#nav').innerHTML = TABS.map(t => '<a data-act="ir|' + t[0] + '" class="' + (S.view === t[0] || (t[0] === 'mas' && enMas) ? 'on ' : '') + (MOVIL.indexOf(t[0]) < 0 ? 'only-d ' : '') + (t[0] === 'mas' ? 'only-m' : '') + '">' + ico(t[0]) + '<span>' + t[1] + '</span></a>').join('');
+  $('#nav').innerHTML = TABS.map(t => '<a data-act="ir|' + t[0] + '" class="' + (S.view === t[0] || (t[0] === 'mas' && enMas) ? 'on ' : '') + (MOVIL.indexOf(t[0]) < 0 ? 'only-d ' : '') + (t[0] === 'mas' ? 'only-m' : '') + '">' + ico(t[0]) + (t[0] === 'notas' ? '<span class="l-d">' + t[1] + '</span><span class="l-m">Evaluar</span>' : '<span>' + t[1] + '</span>') + '</a>').join('');
 }
 VIEWS.mas = () => '<h2 style="margin-bottom:12px">Más</h2><div class="stack" style="gap:8px">' + [['grupos', 'Grupos y alumnos', 'Listas, importación desde Excel, quién paga'], ['avance', 'Avance', 'Dónde va cada grupo, métricas y reporte final'], ['temario', 'Plan académico', 'Carga y consulta el plan de Inglés y Computación'], ['ajustes', 'Ajustes', 'Escuela, evaluación, horario, sincronización y respaldo']].map(x => '<a class="card linkc" data-act="ir|' + x[0] + '">' + ico(x[0]) + '<div><b>' + x[1] + '</b><div class="small muted">' + x[2] + '</div></div></a>').join('') + '</div>';
 function ir(v) { (S.ui || (S.ui = {})).evT = 0; S.ui.entra = true; S.view = v; try { history.replaceState(null, '', '#' + v); } catch (e) { } render(); window.scrollTo(0, 0); }

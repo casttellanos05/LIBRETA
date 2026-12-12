@@ -1,22 +1,17 @@
 'use strict';
-/* Hoy / Mañana (preparación), clases, bitácora y vista semana/mes */
+/* Hoy (dar clases por tomadas), Preparar (siguiente día de clases) y vista semana/mes */
 
-const ESTADO_TXT = { impartida: 'Completada', cancelada: 'Cancelada', cambiada: 'Cambiada de grupo', pendiente: 'Por registrar' };
+const ESTADO_TXT = { impartida: 'Tomada', cancelada: 'Cancelada', cambiada: 'Cambiada de grupo', pendiente: 'Por registrar' };
 const ESTADO_CLS = { impartida: 'ok', cancelada: 'bad', cambiada: 'warn', pendiente: 'acc' };
 const gNombre = id => (S.grupos[id] ? S.grupos[id].grado + '.º ' + S.grupos[id].letra : id);
 
+/* Al dar la clase por tomada solo se preguntan dos cosas: cómo me fue (campo animo, 1-5) y si se repite. */
+const CARAS = ['Muy mal', 'Mal', 'Regular', 'Bien', 'Excelente'];
+const bitId = c => c.fecha + '_' + gEf(c) + '_' + c.materia;
 function bitacoraHTML(c) {
-  const gid = gEf(c), id = c.fecha + '_' + gid + '_' + c.materia, b = S.bitacora[id] || {};
-  const sc = (campo, vals, labels) => '<div class="scale">' + vals.map((v, i) => '<button data-act="bit|' + id + '|' + campo + '|' + v + '" class="' + (b[campo] === v ? 'on' : '') + '" title="' + (labels ? labels[i] : v) + '">' + (labels ? labels[i] : v) + '</button>').join('') + '</div>';
-  const tags = b.tags || [];
-  return '<details open><summary>Bitácora de ' + gNombre(gid) + (b.ts ? ' · guardada' : '') + '</summary><div class="stack" style="margin-top:8px;gap:10px">' +
-    '<div><div class="small muted">Ánimo del grupo</div>' + sc('animo', [1, 2, 3, 4, 5], ANIMOS) + '</div>' +
-    '<div><div class="small muted">Participación (1 poca, 5 mucha)</div>' + sc('part', [1, 2, 3, 4, 5]) + '</div>' +
-    '<div><div class="small muted">¿Se cumplió el plan?</div><div class="chips">' + [['si', 'Sí'], ['parcial', 'A medias'], ['no', 'No']].map(o => '<button class="chip ' + (b.plan === o[0] ? 'on' : '') + '" data-act="bit|' + id + '|plan|' + o[0] + '">' + o[1] + '</button>').join('') + '</div></div>' +
-    ('<div><div class="small muted">La próxima clase de este grupo…</div><div class="chips"><button class="chip ' + (!b.repetir ? 'on' : '') + '" data-act="bitrep|' + id + '|0">Avanzar a la siguiente clase</button><button class="chip ' + (b.repetir ? 'on' : '') + '" data-act="bitrep|' + id + '|1">Repetir esta clase</button></div></div>') +
-    '<div><div class="small muted">¿Qué pasó? (toca los que apliquen)</div><div class="chips">' + TAGS_BIT.map((t, i) => '<button class="chip ' + (tags.indexOf(t) >= 0 ? 'on' : '') + '" data-act="bittag|' + id + '|' + i + '">' + esc(t) + '</button>').join('') + '</div></div>' +
-    '<div><div class="small muted">Nota corta (qué funcionó, qué cambiarías)</div><textarea data-inp="bitnota|' + id + '" placeholder="Ej.: el juego de memoria funcionó, faltó tiempo para la tarea…">' + esc(b.nota || '') + '</textarea></div>' +
-    '</div></details>';
+  const id = bitId(c), b = S.bitacora[id] || {};
+  return '<div class="pregs"><div class="preg"><b>¿Qué tal me fue?</b><div class="caras">' + ANIMOS.map((a, i) => '<button data-act="bit|' + id + '|animo|' + (i + 1) + '" class="' + (b.animo === i + 1 ? 'on' : '') + '" aria-pressed="' + (b.animo === i + 1) + '"><span>' + a + '</span><small>' + CARAS[i] + '</small></button>').join('') + '</div></div>' +
+    (c.tipo === 'eval' ? '' : '<div class="preg"><b>¿Se repite esta clase?</b><div class="dos"><button data-act="bitrep|' + id + '|0" class="' + (!b.repetir ? 'on' : '') + '" aria-pressed="' + !b.repetir + '">No, avanzar</button><button data-act="bitrep|' + id + '|1" class="' + (b.repetir ? 'on' : '') + '" aria-pressed="' + !!b.repetir + '">Sí, repetirla</button></div></div>') + '</div>';
 }
 function bitBase(id, c) {
   const [fecha, gid, mat] = id.split('_');
@@ -27,14 +22,6 @@ ACT.bit = (el, id, campo, val) => {
   b.ts = Date.now(); save('bitacora', id, b); markMetricas(); render();
 };
 ACT.bitrep = (el, id, v) => { const b = bitBase(id); b.repetir = v === '1'; b.ts = Date.now(); save('bitacora', id, b); render(); };
-ACT.bittag = (el, id, i) => {
-  const b = bitBase(id), t = TAGS_BIT[Number(i)]; b.tags = b.tags || [];
-  const k = b.tags.indexOf(t); if (k >= 0) b.tags.splice(k, 1); else b.tags.push(t);
-  b.ts = Date.now(); save('bitacora', id, b); markMetricas(); render();
-};
-INP.bitnota = (el, id) => { const b = bitBase(id); b.nota = el.value; b.ts = Date.now(); save('bitacora', id, b, 800); };
-
-
 function diaFormHTML(f) {
   const pend = clasesDelDia(f).filter(c => c.estado === 'pendiente' && String(c.slotId).indexOf('x') !== 0).length;
   return '<div class="card note warn"><div class="row"><label class="f">Motivo<select id="dmot"><option value="escuela">La escuela canceló (no se cobra)</option><option value="maestro">Yo cancelé</option><option value="otro">Otro</option></select></label><label class="row small"><input type="checkbox" id="drep"> Reponer las clases</label></div><label class="f" style="margin-top:8px">Cancelado por:<input id="dnota" placeholder="Escribe el motivo (ej. suspensión de clases, evento escolar…)" maxlength="140"></label><div class="row" style="margin-top:8px"><button class="btn danger" data-act="diaOk">Cancelar las ' + pend + ' clases del ' + fmtLargo(f).toLowerCase() + '</button><button class="btn ghost" data-act="diaX">Volver</button></div></div>';
@@ -43,22 +30,23 @@ function extraFormHTML() {
   return '<div class="card"><div class="row"><label class="f">Grupo<select id="xg">' + ordenGrupos().map(g => '<option value="' + g.id + '">' + gNombre(g.id) + '</option>').join('') + '</select></label><label class="f">Materia<select id="xm"><option value="ingles">Inglés</option><option value="compu">Computación</option></select></label><label class="f">Hora (opcional)<input type="time" id="xi"></label><button class="btn pri" data-act="extraOk" style="align-self:flex-end">Agregar</button><button class="btn ghost" data-act="extraForm" style="align-self:flex-end">Cerrar</button></div></div>';
 }
 
+/* Franja de color de la materia: es lo primero que se ve en cada clase (color + símbolo + nombre). */
+const MAT_ICO = { ingles: '<path d="M4 5h16v11H10l-4 4v-4H4z"/><path d="M8 9h8M8 12h5"/>', compu: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M9 20h6M12 16v4"/>' };
+const matIco = m => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + MAT_ICO[m] + '</svg>';
+const bandaHTML = c => '<div class="banda"><div class="tab">' + matIco(c.materia) + '<b>' + MAT_NOMBRE[c.materia] + '</b></div><span>' + (c.ini ? hhmm(c.ini) + (c.fin ? ' – ' + hhmm(c.fin) : '') + (c.extra ? ' + ' + c.extra : '') : 'Extra' + (c.cambio ? ' · cambio' : c.repone ? ' · reposición' : '')) + '</span></div>';
+
 function claseCard(c, f) {
-  const gid = gEf(c), esFut = f > hoy(), e = c.estado, g = S.grupos[c.grupoId], mov = e === 'cancelada' && c.motivo === 'cambio';
-  const nivel = (S.grupos[gid] && S.grupos[gid].nivel) || 1, ing = c.materia === 'ingles';
-  const hora = c.ini ? '<div class="hora">' + hhmm(c.ini) + '<small>' + hhmm(c.fin) + (c.extra ? ' + ' + c.extra : '') + '</small></div>' : '<div class="hora">Extra<small>' + (c.cambio ? 'cambio' : c.repone ? 'reposición' : '') + '</small></div>';
+  const gid = gEf(c), esFut = f > hoy(), e = c.estado, mov = e === 'cancelada' && c.motivo === 'cambio';
   let plan = '';
   {
     const mat = c.materia, dado = esDada(c);
     if (dado && c.tipo === 'eval') {
-      plan = '<div style="margin-top:8px">Se dio: <b>Clase de evaluación · ' + esc(S.cfg.periodos[(c.periodo || 1) - 1]) + '</b></div>' + '<div style="margin-top:6px"><button class="btn sm" data-act="irNotas|' + gid + '|' + mat + '|' + (c.periodo || 1) + '">Capturar calificaciones →</button></div>';
+      plan = '<div class="ctema">Clase de evaluación · ' + esc(S.cfg.periodos[(c.periodo || 1) - 1]) + '</div>' + '<div style="margin-top:6px"><button class="btn sm" data-act="irNotas|' + gid + '|' + mat + '|' + (c.periodo || 1) + '">Capturar calificaciones →</button></div>';
     } else {
       let si = claseSig(c);
       if (dado && c.claseN) { const nv = c.nivel || si.nivel; si = Object.assign({}, si, { ev: null, nivel: nv, n: c.claseN, doc: claseN(mat, nv, c.claseN), fin: false }); }
-      const bl = !si.ev && !si.fin ? bloqueDe(mat, si.nivel, si.n) : null;
-      plan = '<div style="margin-top:8px">' + (dado ? 'Se dio: ' : '<span class="muted">Toca:</span> ') + '<b>' + esc(tituloSig(si)) + '</b> <span class="badge acc">Nivel ' + si.nivel + ' · ' + esc(nomNivel(mat, si.nivel)) + '</span>' + (si.doc && si.doc.borrador ? ' <span class="badge warn">borrador</span>' : '') + (si.ev ? ' <span class="badge warn">evaluación</span>' : '') + '</div>' +
-        (bl ? '<div class="small muted">Bloque ' + bl.i + ' de ' + bl.de + ': ' + esc(bl.tema) + (si.doc && si.doc.fase ? ' · ' + esc(si.doc.fase) : '') + '</div>' : '') +
-        ((e === 'pendiente' || dado) ? '<details><summary>Ver la clase completa</summary>' + planHTML(gid, mat, si) + '</details>' : '');
+      plan = '<div class="ctema">' + esc(tituloSig(si)) + '</div><div class="small muted">Nivel ' + si.nivel + ' · ' + esc(nomNivel(mat, si.nivel)) + '</div>' +
+        '<details class="ver"><summary>Ver la clase</summary><div class="verc">' + planHTML(gid, mat, si) + '</div></details>';
     }
   }
   let acc = '';
@@ -83,24 +71,31 @@ function claseCard(c, f) {
       const opts = ordenGrupos().filter(x => x.id !== c.grupoId && (x.materias || ['ingles']).indexOf(c.materia) >= 0).map(x => '<option value="' + x.id + '">' + gNombre(x.id) + '</option>').join('');
       acc = '<div class="note warn" style="margin-top:10px"><div class="row"><label class="f">Se la di a<select id="gsw">' + opts + '</select></label>' +
         '<label class="row small"><input type="checkbox" id="rep" checked> Hay que reponerle su clase a ' + gNombre(c.grupoId) + '</label></div><div class="small muted" style="margin-top:4px">La clase cuenta para el grupo al que se la diste (avance y cobro).</div><div class="row" style="margin-top:8px"><button class="btn pri" data-act="cambiook|' + c.key + '">Confirmar cambio</button><button class="btn ghost" data-act="cancelx">Volver</button></div></div>';
-    } else if (esFut) {
-      acc = '<div class="row" style="margin-top:8px;gap:2px"><button class="btn sm quiet" data-act="cancelar|' + c.key + '">Cancelar clase</button>' + (String(c.slotId).indexOf('x') !== 0 ? '<button class="btn sm quiet" data-act="mover|' + c.key + '">Cambiar clase</button>' : '') + (c.intercambio ? '<button class="btn sm quiet" data-act="intDesh|' + c.key + '">Deshacer intercambio</button>' : '') + (c.evalPer ? '<button class="btn sm quiet" data-act="evalQuita|' + c.key + '">Quitar evaluación</button>' : '<button class="btn sm quiet" data-act="evalHoy|' + c.key + '">📝 Clase de evaluación</button>') + (String(c.slotId).indexOf('x') === 0 ? '<button class="btn sm quiet" data-act="deshacer|' + c.key + '">Quitar</button>' : '') + '</div>';
     } else {
-      acc = '<div style="margin-top:12px"><button class="btn ok big" data-act="marcar|' + c.key + '">✓ Completado</button><div class="row" style="margin-top:6px;gap:2px"><button class="btn sm quiet" data-act="cancelar|' + c.key + '">Cancelar clase</button>' + (String(c.slotId).indexOf('x') !== 0 ? '<button class="btn sm quiet" data-act="mover|' + c.key + '">Cambiar clase</button>' : '') + (c.intercambio ? '<button class="btn sm quiet" data-act="intDesh|' + c.key + '">Deshacer intercambio</button>' : '') + '<button class="btn sm quiet" data-act="cambiar|' + c.key + '">Se la di a otro grupo</button>' + (c.evalPer ? '<button class="btn sm quiet" data-act="evalQuita|' + c.key + '">Quitar evaluación</button>' : '<button class="btn sm quiet" data-act="evalHoy|' + c.key + '">📝 Clase de evaluación</button>') + (String(c.slotId).indexOf('x') === 0 ? '<button class="btn sm quiet" data-act="deshacer|' + c.key + '">Quitar</button>' : '') + '</div></div>';
+      const deHorario = String(c.slotId).indexOf('x') !== 0, b = (a, t) => '<button class="btn sm" data-act="' + a + '|' + c.key + '">' + t + '</button>';
+      acc = (esFut ? '' : '<button class="btn ok big" data-act="marcar|' + c.key + '">✓ Clase tomada</button>') +
+        '<details class="mas"' + (S.view === 'semana' ? ' open' : '') + '><summary>Cancelar o cambiar</summary><div class="opcs">' + b('cancelar', 'Cancelar clase') + (deHorario ? b('mover', 'Cambiar por otra') : b('deshacer', 'Quitar')) + (c.intercambio ? b('intDesh', 'Deshacer intercambio') : '') + (esFut ? '' : b('cambiar', 'Se la di a otro grupo')) + (c.evalPer ? b('evalQuita', 'Quitar evaluación') : b('evalHoy', 'Clase de evaluación')) + '</div></details>';
     }
   } else {
     const extra = mov ? ' · ' + (c.cambioA ? 'ahora: ' + gNombre(c.cambioA.grupoId) + ', ' + DIAS[dow(c.cambioA.fecha)].toLowerCase() + ' ' + pd(c.cambioA.fecha).getDate() + (c.cambioA.ini ? ' a las ' + hhmm(c.cambioA.ini) : '') : 'cambiada') : e === 'cancelada' ? ' · Cancelado por: ' + (c.nota || ({ escuela: 'la escuela', maestro: 'yo', otro: 'otro motivo' }[c.motivo] || '')) + (c.reponer && !c.repuesta ? ' · por reponer' : '') :
       e === 'cambiada' ? ' · se la di a ' + gNombre(c.grupoReal) : '';
-    acc = '<div class="row" style="margin-top:10px"><span class="small muted">' + esc(extra.replace(/^ · /, '')) + '</span><button class="btn sm ghost" data-act="deshacer|' + c.key + '">Deshacer</button></div>';
+    acc = '<div class="row sp" style="margin-top:10px"><span class="small muted">' + esc(extra.replace(/^ · /, '')) + '</span><button class="btn sm ghost" data-act="deshacer|' + c.key + '">Deshacer</button></div>';
   }
   const bit = (esDada(c) && !esFut) ? bitacoraHTML(c) : '';
-  return '<div class="cls m-' + c.materia + ' e-' + e + (mov ? ' mov' : '') + '"><div class="row" style="gap:14px;align-items:flex-start">' + hora +
-    '<div class="grow"><div class="row sp"><div><span class="gtitle">' + gNombre(c.grupoId) + '</span> <span class="badge b-' + c.materia + '">' + MAT_NOMBRE[c.materia] + '</span>' + (c.intercambio ? ' <span class="small muted">· intercambiada (antes: ' + gNombre(c.intercambio.grupoId) + ' ' + MAT_NOMBRE[c.intercambio.materia] + ')</span>' : '') + '</div><span class="badge ' + (mov ? 'warn' : ESTADO_CLS[e]) + '">' + (mov ? 'Clase cambiada' : e === 'pendiente' && f < hoy() ? 'Sin registrar' : ESTADO_TXT[e]) + '</span></div>' +
-    ((e === 'pendiente' || esDada(c)) ? plan : '') + acc + '</div></div>' + bit + '</div>';
+  const est = mov ? ['warn', 'Clase cambiada'] : e !== 'pendiente' ? [ESTADO_CLS[e], ESTADO_TXT[e]] : f < hoy() ? ['warn', 'Sin registrar'] : null;
+  return '<div class="cls m-' + c.materia + ' e-' + e + (mov ? ' mov' : '') + '">' + bandaHTML(c) + '<div class="cbody"><div class="row sp" style="flex-wrap:nowrap;align-items:flex-start"><span class="gtitle">' + gNombre(c.grupoId) + '</span>' + (est ? '<span class="badge ' + est[0] + '">' + est[1] + '</span>' : '') + '</div>' +
+    (c.intercambio ? '<div class="small muted">Intercambiada (antes: ' + gNombre(c.intercambio.grupoId) + ' ' + MAT_NOMBRE[c.intercambio.materia] + ')</div>' : '') +
+    ((e === 'pendiente' || esDada(c)) ? plan : '') + bit + acc + '</div></div>';
 }
 
 /* Siguiente clase del plan; si esta clase se marcó como evaluación, es de evaluación y no avanza el plan. */
-function claseSig(c) { const si = sigClase(gEf(c), c.materia); return c.evalPer ? Object.assign({}, si, { ev: { periodo: c.evalPer, desde: c.fecha } }) : si; }
+/* Para una clase futura se cuentan las que ese grupo aún tiene pendientes de hoy a esa fecha (se suponen dadas). */
+function claseSig(c) {
+  const gid = gEf(c), t = hoy(); let si = sigClase(gid, c.materia), faltan = 0;
+  if (c.fecha > t) for (let d = t; d <= c.fecha; d = addD(d, 1)) faltan += clasesDelDia(d).filter(x => x.estado === 'pendiente' && !x.evalPer && x.grupoId === gid && x.materia === c.materia && cmpClase(x, c) < 0).length;
+  if (faltan) { const n = si.n + faltan - (si.ev ? 1 : 0); si = Object.assign({}, si, { ev: null, n, doc: claseN(c.materia, si.nivel, n), fin: n > si.total }); }
+  return c.evalPer ? Object.assign({}, si, { ev: { periodo: c.evalPer, desde: c.fecha } }) : si;
+}
 function claseBase(c) {
   const o = { fecha: c.fecha, slotId: c.slotId, grupoId: c.grupoId, materia: c.materia, ini: c.ini || '', fin: c.fin || '', extra: c.extra || '', repone: c.repone || null };
   if (c.intercambio) { o.intercambio = c.intercambio; o.repKey = c.repKey || null; }
@@ -187,6 +182,7 @@ ACT.cambiook = (el, key) => {
 };
 ACT.deshacer = (el, key) => {
   const r = S.clases[key];
+  if (r && esDada(r)) { const b = cl(S.bitacora[bitId(r)]); if (b && b.repetir) { b.repetir = false; b.ts = Date.now(); save('bitacora', b.id, b); } } // sin esto el grupo quedaría una clase atrás
   if (r && (r.intercambio || r.evalPer) && r.estado && r.estado !== 'pendiente') { const n = { fecha: r.fecha, slotId: r.slotId, grupoId: r.grupoId, materia: r.materia, ini: r.ini || '', fin: r.fin || '', extra: r.extra || '', estado: 'pendiente', ts: Date.now() }; if (r.intercambio) { n.intercambio = r.intercambio; n.repKey = r.repKey || null; } if (r.evalPer) n.evalPer = r.evalPer; if (r.repone) n.repone = r.repone; save('clases', key, n); render(); return; }
   if (r && r.cambioKey && S.clases[r.cambioKey]) { if ((S.clases[r.cambioKey].estado || 'pendiente') !== 'pendiente') { toast('La clase nueva ya está registrada: deshazla primero', 'bad'); return; } del('clases', r.cambioKey); }
   if (r && r.repone && S.clases[r.repone]) { const o = cl(S.clases[r.repone]); if (o.cambioKey === key) del('clases', r.repone); else { o.repuesta = false; save('clases', r.repone, o); } }
@@ -227,58 +223,90 @@ ACT.noRepone = (el, key) => { const o = cl(S.clases[key]); o.reponer = false; sa
 /* Fecha */
 ACT.dia = (el, f) => { S.fecha = f; S.ui.cancel = S.ui.swap = S.ui.mover = S.ui.hoyEval = null; render(); };
 ACT.diaHoy = () => ACT.dia(null, hoy());
-ACT.diaMan = () => ACT.dia(null, sigHabil(hoy()));
-ACT.diaMas = (el, n) => { let f = S.fecha; f = Number(n) > 0 ? sigHabil(f) : antHabil(f); ACT.dia(null, f); };
-CHG.fechaSel = el => { if (el.value) ACT.dia(null, el.value); };
+ACT.diaMas = (el, n) => { const f = Number(n) > 0 ? sigHabil(S.fecha) : antHabil(S.fecha); ACT.dia(null, f > hoy() ? hoy() : f); };
 
 const RE_IMPRESO = /impres|hoja|tarjeta|flashcard|memorama|cartel|póster|poster|tablero|examen|copia|recort|cuadernill|ficha|lotería|loteria|bingo|worksheet|diploma|etiqueta|imagen|dibujo|mapa|carta|cuadro|tabla|rompecabezas|lámina|lamina|pictograma|sopa de letras|crucigrama/i;
 const matTipo = (k, d) => RE_IMPRESO.test(k + ' ' + (d || '')) ? 'imp' : 'obj';
-function prepHTML(f, items) {
-  const pend = items.filter(c => c.estado === 'pendiente'); if (!pend.length) return '';
-  const imp = {}, obj = {}, enl = {}, orden = pend.slice().sort((a, b) => (a.ini || 'zz').localeCompare(b.ini || 'zz'));
-  const anota = (T, k, t, gn, n) => { const m = T[k] = T[k] || { g: [], t: t || '', n: 0 }; if (m.g.indexOf(gn) < 0) { m.g.push(gn); m.n += n || 0; } if (!m.t && t) m.t = t; };
-  const tarjetas = orden.map(c => {
-    const gid = gEf(c), gn = gNombre(gid), si = claseSig(c), bl = !si.ev && !si.fin ? bloqueDe(c.materia, si.nivel, si.n) : null;
-    if (si.ev) anota(imp, 'Examen de ' + MAT_NOMBRE[c.materia] + ' (' + S.cfg.periodos[si.ev.periodo - 1] + ')', '', gn, alumnosDe(gid).length);
-    else if (si.doc) { enlacesMat(si.doc).forEach(e => { const x = enl[e.url] = enl[e.url] || Object.assign({ gs: [] }, e); if (x.gs.indexOf(gn) < 0) x.gs.push(gn); }); const ml = matLineas(si.doc); Object.keys(ml).forEach(k => anota(matTipo(k, ml[k]) === 'imp' ? imp : obj, k, ml[k], gn, 0)); }
-    return '<div class="pc m-' + c.materia + '"><div class="pc-h"><b>' + (c.ini ? hhmm(c.ini) : 'Extra') + '</b>' + (c.fin ? '<small>' + hhmm(c.fin) + '</small>' : '') + '</div><div class="pc-b"><div class="pc-g">' + gn + ' <span class="badge b-' + c.materia + '">' + MAT_NOMBRE[c.materia] + '</span></div><div class="pc-t">' + esc(tituloSig(si)) + '</div><div class="small muted">Nivel ' + si.nivel + ' · ' + esc(nomNivel(c.materia, si.nivel)) + (bl ? ' · bloque ' + bl.i + '/' + bl.de : '') + '</div></div></div>';
-  });
-  const lista = T => { const ks = Object.keys(T); return ks.length ? '<ul>' + ks.map(k => '<li><b>' + esc(k) + '</b>' + (T[k].t ? ' · ' + esc(T[k].t) : '') + (T[k].n ? ' · ' + T[k].n + ' copias en total' : '') + ' <span class="muted">(' + T[k].g.join(', ') + ')</span></li>').join('') + '</ul>' : '<div class="small muted">Nada especial.</div>'; };
-  return '<div class="card"><h3>Preparar para ' + (f === sigHabil(hoy()) ? 'mañana' : fmtLargo(f)) + '</h3><div class="prepg">' + tarjetas.join('') + '</div>' +
-    '<div class="matg"><div class="mcard imp"><h4>Material impreso</h4>' + lista(imp) + (Object.keys(enl).length ? '<div class="dlbox"><div class="small muted" style="margin-bottom:4px">Descargar material</div>' + Object.keys(enl).map(u => '<div class="dlrow">' + enlaceBtn(enl[u]) + '<span class="small muted">' + enl[u].gs.join(', ') + '</span></div>').join('') + '</div>' : '') + '</div><div class="mcard obj"><h4>Instrumentos y objetos</h4>' + lista(obj) + '</div></div>' +
-    '<div class="small muted" style="margin-top:10px">Antes de salir: bocina cargada · material impreso y recortado · plumones y cinta</div></div>';
+/* Siguiente día (después de hoy) que tenga clases por dar. */
+function sigDiaClases() {
+  const primero = sigHabil(hoy());
+  for (let i = 0, f = primero; i < 20; i++, f = sigHabil(f)) if (clasesDelDia(f).some(c => c.estado === 'pendiente')) return f;
+  return primero;
+}
+function enCuanto(f) { const n = Math.round((pd(f) - pd(hoy())) / 864e5); return n === 1 ? 'mañana' : 'en ' + n + ' días'; }
+/* Lo palomeado de la lista se guarda por fecha y se sincroniza como lo demás. */
+const prepId = f => 'prep_' + f;
+ACT.prepOk = (el, f, i) => {
+  const k = (S.ui.prepKeys || [])[Number(i)]; if (!k) return;
+  const d = cl(S.planeaciones[prepId(f)]) || { id: prepId(f), fecha: f, listo: [] }, p = d.listo.indexOf(k);
+  if (p >= 0) d.listo.splice(p, 1); else d.listo.push(k);
+  d.ts = Date.now(); save('planeaciones', d.id, d); render();
+};
+ACT.prepMov = (el, n) => { const f = S.ui.prepF || sigDiaClases(), g = Number(n) > 0 ? sigHabil(f) : antHabil(f); S.ui.prepF = g > hoy() ? g : null; render(); };
+
+function prepClase(c) {
+  const gid = gEf(c), si = claseSig(c), d = !si.ev && !si.fin ? si.doc : null, b = d ? bloqueDe(c.materia, si.nivel, si.n) : null;
+  const ult = Object.values(S.bitacora).filter(x => x.grupoId === gid && x.materia === c.materia && x.fecha < c.fecha && (x.animo || x.repetir)).sort((x, y) => y.fecha.localeCompare(x.fecha))[0];
+  const dato = (t, v) => v ? '<div class="pdato"><span>' + t + '</span><div>' + v + '</div></div>' : '';
+  return '<div class="cls m-' + c.materia + '">' + bandaHTML(c) + '<div class="cbody"><span class="gtitle">' + gNombre(gid) + '</span><div class="ctema">' + esc(tituloSig(si)) + '</div><div class="small muted">Nivel ' + si.nivel + ' · ' + esc(nomNivel(c.materia, si.nivel)) + (b ? ' · ' + esc(b.tema) : '') + '</div>' +
+    (d ? dato('Objetivo', esc(d.objetivo)) + dato('Lenguaje', partes(d.lenguaje).map(esc).join(' · ')) + dato('Material', Object.keys(matLineas(d)).map(esc).join(' · ')) + dato('Cuaderno', d.cuaderno ? '<span class="pre">' + esc(d.cuaderno) + '</span>' : '') : '') +
+    (ult ? dato('La última vez', (ult.animo ? ANIMOS[ult.animo - 1] + ' ' + CARAS[ult.animo - 1] : '') + (ult.repetir ? (ult.animo ? ' · ' : '') + 'pediste repetir la clase' : '')) : '') +
+    '<details class="ver"><summary>Ver la clase completa</summary><div class="verc">' + planHTML(gid, c.materia, si) + '</div></details></div></div>';
 }
 
+VIEWS.preparar = function () {
+  if (S.ui.prepF && S.ui.prepF <= hoy()) S.ui.prepF = null;
+  const f = S.ui.prepF || sigDiaClases(), todas = clasesDelDia(f), items = todas.filter(c => c.estado === 'pendiente');
+  let h = '<div class="dhead"><div><h2>Preparar</h2><div class="dfecha">' + fmtLargo(f) + ' <span class="muted">· ' + enCuanto(f) + '</span></div></div><div class="dnav"><button class="btn" data-act="prepMov|-1" aria-label="Día anterior"' + (antHabil(f) <= hoy() ? ' disabled' : '') + '>‹</button><button class="btn" data-act="prepMov|1" aria-label="Día siguiente">›</button></div></div>';
+  if (!items.length) return h + '<div class="card empty">' + (todas.length ? 'No quedan clases por dar este día.' : 'No hay clases en tu horario para este día.') + '</div>';
+  const cuenta = m => items.filter(c => c.materia === m).length, conHora = items.filter(c => c.ini);
+  h += '<div class="resd"><div><b>' + items.length + '</b><span>clase' + (items.length > 1 ? 's' : '') + '</span></div>' + (conHora.length ? '<div><b>' + hhmm(conHora[0].ini) + '</b><span>empiezas</span></div>' : '') +
+    '<div class="m-ingles"><b>' + cuenta('ingles') + '</b><span>Inglés</span></div><div class="m-compu"><b>' + cuenta('compu') + '</b><span>Computación</span></div></div>';
+  // lista de lo que hay que tener listo: junta el material de todas las clases del día
+  const imp = {}, obj = {}, enl = {};
+  const anota = (T, k, t, gn, n) => { const m = T[k] = T[k] || { g: [], t: t || '', n: 0 }; if (m.g.indexOf(gn) < 0) { m.g.push(gn); m.n += n || 0; } if (!m.t && t) m.t = t; };
+  items.forEach(c => {
+    const gid = gEf(c), gn = gNombre(gid), si = claseSig(c);
+    if (si.ev) anota(imp, 'Examen de ' + MAT_NOMBRE[c.materia] + ' (' + S.cfg.periodos[si.ev.periodo - 1] + ')', '', gn, alumnosDe(gid).length);
+    else if (si.doc && !si.fin) { enlacesMat(si.doc).forEach(e => { const x = enl[e.url] = enl[e.url] || Object.assign({ gs: [] }, e); if (x.gs.indexOf(gn) < 0) x.gs.push(gn); }); const ml = matLineas(si.doc); Object.keys(ml).forEach(k => anota(matTipo(k, ml[k]) === 'imp' ? imp : obj, k, ml[k], gn, 0)); }
+  });
+  const listo = (S.planeaciones[prepId(f)] || {}).listo || [], keys = S.ui.prepKeys = [];
+  const fila = (k, txt, sub) => { const i = keys.push(k) - 1, on = listo.indexOf(k) >= 0; return '<button class="chk' + (on ? ' on' : '') + '" data-act="prepOk|' + f + '|' + i + '" aria-pressed="' + on + '"><i>' + (on ? '✓' : '') + '</i><span><b>' + esc(txt) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></button>'; };
+  const bloque = (tit, T) => Object.keys(T).length ? '<h4>' + tit + '</h4>' + Object.keys(T).map(k => fila(k, k, [T[k].t, T[k].n ? T[k].n + ' copias' : '', T[k].g.join(', ')].filter(Boolean).join(' · '))).join('') : '';
+  let lista = bloque('Para imprimir', imp);
+  if (Object.keys(enl).length) lista += '<h4>Descargar material</h4>' + Object.keys(enl).map(u => '<div class="dlrow">' + enlaceBtn(enl[u]) + '<span class="small muted">' + enl[u].gs.join(', ') + '</span></div>').join('');
+  lista += bloque('Para llevar', obj) + '<h4>Antes de salir</h4>' + fila('_bocina', 'Bocina cargada') + fila('_plumones', 'Plumones y cinta');
+  const hechos = keys.filter(k => listo.indexOf(k) >= 0).length;
+  h += '<div class="card"><div class="row sp"><h3 style="margin:0">Qué debo tener listo</h3><span class="badge ' + (hechos === keys.length ? 'ok' : '') + '">' + hechos + ' de ' + keys.length + '</span></div>' + lista + '</div>';
+  return h + '<h3 class="sec">Mis clases</h3><div class="clsg">' + items.map(prepClase).join('') + '</div>';
+};
+
 VIEWS.hoy = function () {
-  const f = S.fecha, t = hoy(), items = clasesDelDia(f), fds = dow(f) > 5;
-  const titulo = f === t ? 'Hoy' : f === sigHabil(t) ? 'Mañana' : f > t ? 'Preparación' : 'Registro';
-  let h = '<div class="row sp" style="margin-bottom:10px"><div><h2>' + titulo + '</h2><div class="muted">' + fmtLargo(f) + '</div></div>' +
-    '<div class="row"><button class="btn sm" data-act="diaMas|-1">◀</button><button class="btn sm ' + (f === t ? 'pri' : '') + '" data-act="diaHoy">Hoy</button><button class="btn sm ' + (f === sigHabil(t) && f !== t ? 'pri' : '') + '" data-act="diaMan">Mañana</button><button class="btn sm" data-act="diaMas|1">▶</button><input type="date" value="' + f + '" data-chg="fechaSel" style="min-height:30px;padding:2px 6px"></div></div>';
-  if (!Object.keys(S.grupos).length && S.loaded.grupos) h += '<div class="card note warn">Todavía no hay grupos. Ve a <b>Grupos</b> para darlos de alta (o pídele a Claude que cargue tu horario).</div>';
-  // sin registrar
-  if (f === t) {
+  const t = hoy(); if (S.fecha > t) S.fecha = t; // lo que viene se ve en Preparar
+  const f = S.fecha, items = clasesDelDia(f), esHoy = f === t;
+  let h = '<div class="dhead"><div><h2>' + (esHoy ? 'Hoy' : 'Día anterior') + '</h2><div class="dfecha">' + fmtLargo(f) + '</div></div><div class="dnav"><button class="btn" data-act="diaMas|-1" aria-label="Día anterior">‹</button>' + (esHoy ? '' : '<button class="btn" data-act="diaHoy">Hoy</button><button class="btn" data-act="diaMas|1" aria-label="Día siguiente">›</button>') + '</div></div>';
+  if (!Object.keys(S.grupos).length && S.loaded.grupos) h += '<div class="card note warn">Todavía no hay grupos. Ve a <b>Grupos</b> para darlos de alta.</div>';
+  if (esHoy) {
     let sin = 0, ult = null;
     for (let i = 1; i <= 7; i++) { const d = addD(t, -i); if (dow(d) > 5) continue; const n = clasesDelDia(d).filter(c => c.estado === 'pendiente').length; if (n) { sin += n; if (!ult) ult = d; } }
-    if (sin) h += '<div class="card note warn row sp"><span>Tienes <b>' + sin + '</b> clase' + (sin > 1 ? 's' : '') + ' de los últimos días sin registrar.</span><button class="btn sm" data-act="dia|' + ult + '">Ir a ' + fmtCorto(ult) + '</button></div>';
-    // por reponer
+    if (sin) h += '<div class="card note warn row sp"><span><b>' + sin + '</b> clase' + (sin > 1 ? 's' : '') + ' de días pasados sin registrar.</span><button class="btn sm" data-act="dia|' + ult + '">Ir al ' + fmtCorto(ult) + '</button></div>';
+  }
+  if (dow(f) > 5 && !items.length) h += '<div class="card empty">Fin de semana: sin clases.<div style="margin-top:12px"><button class="btn pri" data-act="ir|preparar">Preparar lo que sigue</button></div></div>';
+  else if (!items.length) h += '<div class="card empty">No hay clases en tu horario para este día.</div>';
+  else {
+    const cuentan = items.filter(c => c.estado !== 'cancelada'), dadas = cuentan.filter(esDada).length;
+    if (cuentan.length) h += '<div class="prog"><div class="bar"><i style="width:' + Math.round(100 * dadas / cuentan.length) + '%"></i></div><span><b>' + dadas + '</b> de ' + cuentan.length + ' tomadas</span></div>';
+    h += '<div class="clsg">' + items.map(c => claseCard(c, f)).join('') + '</div>';
+  }
+  // lo que se usa de vez en cuando, al final
+  if (esHoy) {
     const rep = Object.keys(S.clases).filter(k => { const c = S.clases[k]; return (c.estado === 'cancelada' || c.estado === 'cambiada') && c.reponer && !c.repuesta; }).sort();
-    if (rep.length) h += '<div class="card"><h3>Por reponer (' + rep.length + ')</h3>' + rep.map(k => { const c = S.clases[k]; return '<div class="row sp" style="padding:4px 0"><span><b>' + gNombre(c.grupoId) + '</b> ' + MAT_NOMBRE[c.materia] + ' <span class="muted small">del ' + fmtCorto(c.fecha) + '</span></span><span class="row"><button class="btn sm" data-act="reponerHoy|' + k + '">Agendar hoy</button><button class="btn sm ghost" data-act="noRepone|' + k + '">Ya no</button></span></div>'; }).join('') + '</div>';
+    if (rep.length) h += '<details class="card plega"><summary>Clases por reponer (' + rep.length + ')</summary>' + rep.map(k => { const c = S.clases[k]; return '<div class="row sp" style="padding:8px 0"><span><b>' + gNombre(c.grupoId) + '</b> ' + MAT_NOMBRE[c.materia] + ' <span class="muted small">del ' + fmtCorto(c.fecha) + '</span></span><span class="row"><button class="btn sm" data-act="reponerHoy|' + k + '">Dar hoy</button><button class="btn sm ghost" data-act="noRepone|' + k + '">Ya no</button></span></div>'; }).join('') + '</details>';
   }
-  if (fds) { h += '<div class="card empty">Fin de semana: sin clases. <div style="margin-top:10px"><button class="btn pri" data-act="diaMan">Ver el siguiente día de clases</button></div></div>'; return h; }
-  if (f >= t) h += prepHTML(f, items);
-  // acciones del día
-  if (f <= t) {
-    const pend = items.filter(c => c.estado === 'pendiente' && String(c.slotId).indexOf('x') !== 0).length, dia = items.some(c => c.dia);
-    h += '<div class="row" style="margin-bottom:10px">';
-    if (dia) h += '<button class="btn" data-act="diaDeshacer">Deshacer “día cancelado”</button>';
-    else if (pend) h += '<button class="btn" data-act="diaCancelar">Cancelar el día completo</button>';
-    h += '<button class="btn" data-act="extraForm">+ Clase extra o reposición</button></div>';
-    if (S.ui.diaForm) h += diaFormHTML(f);
-    if (S.ui.extra) h += extraFormHTML();
-  }
-  if (!items.length) h += '<div class="card empty">No hay clases en tu horario para este día.</div>';
-  if (items.length) h += '<h3 style="margin:14px 0 8px">Clases del día</h3><div class="clsg">' + items.map(c => claseCard(c, f)).join('') + '</div>';
-  if (f <= t && items.some(c => esDada(c))) h += '<div class="note small">Tip: la bitácora se guarda sola. Si en un grupo toca repetir la sesión, márcalo y la siguiente clase no avanzará.</div>';
+  const pend = items.some(c => c.estado === 'pendiente' && String(c.slotId).indexOf('x') !== 0), dia = items.some(c => c.dia);
+  h += '<div class="opcs dia">' + (dia ? '<button class="btn" data-act="diaDeshacer">Deshacer “día cancelado”</button>' : pend ? '<button class="btn" data-act="diaCancelar">Cancelar el día</button>' : '') + '<button class="btn" data-act="extraForm">+ Clase extra</button></div>';
+  if (S.ui.diaForm) h += diaFormHTML(f);
+  if (S.ui.extra) h += extraFormHTML();
   return h;
 };
 
@@ -351,7 +379,15 @@ ACT.calMov = (el, n) => {
   render();
 };
 const _dia = ACT.dia;
-ACT.dia = (el, f, go) => { _dia(el, f); if (go) ir('hoy'); };
+ACT.dia = (el, f, go) => { // los días futuros se abren en Preparar; hoy y los pasados, en Hoy
+  if (go && f > hoy()) { S.ui.prepF = f; ir('preparar'); return; }
+  _dia(el, f); if (go) ir('hoy');
+};
+/* Al tocar la pestaña siempre se abre el día actual (Hoy) o el siguiente día de clases (Preparar). */
+ACT.ir = (el, v) => { if (v === 'hoy') { S.fecha = hoy(); S.ui.diaForm = S.ui.extra = false; } if (v === 'preparar') S.ui.prepF = null; ir(v); };
+/* Si la app se quedó abierta de un día para otro, al volver muestra el día nuevo. */
+let diaVisto = hoy();
+document.addEventListener('visibilitychange', () => { if (document.hidden || diaVisto === hoy()) return; diaVisto = hoy(); S.fecha = hoy(); S.ui.prepF = null; softRender(); });
 
 /* Acciones desde el horario semanal */
 ACT.celda = (el, key) => { S.fecha = key.slice(0, 10); S.ui.celda = key; S.ui.diaForm = false; S.ui.extra = false; S.ui.cancel = null; S.ui.swap = null; S.ui.mover = null; render(); };

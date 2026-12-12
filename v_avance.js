@@ -114,7 +114,7 @@ function chipsRegistro(gid, mat, si) {
   let h = '<div class="row" style="gap:3px;margin-top:6px">';
   for (let k = 1; k <= si.total; k++) {
     const hecha = k <= si.pos, actual = k === si.n && !si.fin, d = claseN(mat, si.nivel, k);
-    h += '<span class="badge ' + (hecha ? 'ok' : actual ? 'acc' : '') + '" style="min-width:26px;justify-content:center;' + (actual ? 'outline:2px solid var(--acc,#2457d6);' : '') + (!hecha && !actual ? 'opacity:.55;' : '') + '" title="Clase ' + k + (d ? ': ' + esc(d.titulo) : ' (sin plan)') + (fechas[k] ? ' · ' + fmtCorto(fechas[k]) : '') + '">' + k + '</span>';
+    h += '<span class="badge ' + (hecha ? 'ok' : actual ? 'acc' : '') + '" style="min-width:26px;justify-content:center;' + (actual ? 'outline:2px solid var(--accent);' : '') + (!hecha && !actual ? 'opacity:.55;' : '') + '" title="Clase ' + k + (d ? ': ' + esc(d.titulo) : ' (sin plan)') + (fechas[k] ? ' · ' + fmtCorto(fechas[k]) : '') + '">' + k + '</span>';
   }
   return h + '</div>';
 }
@@ -134,7 +134,7 @@ function avGrupos() {
       else h += '<div style="margin-top:8px"><button class="btn sm" data-act="evalForm|' + g.id + '|' + mat + '">Aplicar examen · iniciar fase de evaluación</button></div>';
       h += '</div>';
     });
-    if (b.n) h += '<div class="small muted" style="margin-top:10px">Bitácora: ánimo ' + (b.animo ? ANIMOS[Math.round(b.animo) - 1] : '—') + ' · participación ' + fix1(b.part) + '/5</div>';
+    if (b.n) h += '<div class="small muted" style="margin-top:10px">Bitácora: ánimo ' + (b.animo ? ANIMOS[Math.round(b.animo) - 1] : '—') + (b.part ? ' · participación ' + fix1(b.part) + '/5' : '') + '</div>';
     return h + '</div>';
   }).join('') + '</div>';
 }
@@ -217,7 +217,7 @@ function honorCard(gs, mat, per) {
     '<details style="margin-top:8px"><summary><b>Los 3 mejores por grupo</b></summary><div class="grid2" style="margin-top:8px">' + porGrupo.map(x => '<div><h4 style="margin:6px 0 4px">' + gNombre(x.g.id) + '</h4><div class="scroll">' + honorTabla(x.L) + '</div></div>').join('') + '</div></details></div>';
 }
 /* ---------- Distribución de calificaciones: escuela o un grupo, y quién va mejor / quién necesita refuerzo ---------- */
-const BANDAS = [{ n: 'Reprobado', c: '#c0392b' }, { n: '6 – 7', c: '#d9962b' }, { n: '8 – 9', c: '#2457d6' }, { n: '10', c: '#1f9d6b' }];
+const BANDAS = [{ n: 'Reprobado', c: '#a8483c' }, { n: '6 – 7', c: '#d9a860' }, { n: '8 – 9', c: '#a5ab8b' }, { n: '10', c: '#596147' }];
 const bandaDe = k => k < S.cfg.esc.aprob ? 0 : k < 8 ? 1 : k < S.cfg.esc.max ? 2 : 3;
 function resumenDist(ids, mat, per) {
   const fins = []; ids.forEach(id => notasGrupo(id, mat, per).forEach(x => { if (x.fin != null) fins.push(x.fin); }));
@@ -252,7 +252,7 @@ function distCard(gs, n, per) {
   const filas = gs.map(g => { const r = resumenDist([g.id], n.m, per); return { g, r, e: estadoGrupo(r, esc0.prom) }; });
   const con = filas.filter(f => f.r.prom != null).sort((a, b) => b.r.prom - a.r.prom);
   const sel = sg === 'todos' ? esc0 : (filas.find(f => f.g.id === sg) || { r: esc0 }).r, est = sg === 'todos' ? null : (filas.find(f => f.g.id === sg) || {}).e;
-  const dotC = f => !f.e ? '#b8bfcc' : f.e.k === 'bad' ? '#c0392b' : f.e.k === 'ok' ? '#1f9d6b' : '#2457d6';
+  const dotC = f => !f.e ? '#c4c4be' : f.e.k === 'bad' ? '#a8483c' : f.e.k === 'ok' ? '#596147' : '#a5ab8b';
   const mejor = con[0], peores = con.filter(f => f.e && f.e.k === 'bad').sort((a, b) => a.r.prom - b.r.prom);
   let h = '<div class="card dist"><div class="row sp"><h3 style="margin:0">Distribución de calificaciones · ' + MAT_NOMBRE[n.m] + '</h3></div>' +
     '<div class="chipsb"><button class="btn sm' + (sg === 'todos' ? ' pri' : '') + '" data-act="metDg|todos">🏫 Toda la escuela</button>' + filas.map(f => '<button class="btn sm' + (sg === f.g.id ? ' pri' : '') + '" data-act="metDg|' + f.g.id + '"><i class="dot" style="background:' + dotC(f) + '"></i>' + gNombre(f.g.id) + '</button>').join('') + '</div>';
@@ -262,7 +262,7 @@ function distCard(gs, n, per) {
     '<div class="leyb">' + BANDAS.map(b => '<span><i class="dot" style="background:' + b.c + '"></i>' + b.n + '</span>').join('') + '</div>';
   // vista rápida de todos los grupos
   h += '<h4 style="margin:16px 0 6px">¿Quién va mejor y quién necesita refuerzo?</h4>';
-  if (con.length > 1) h += '<div class="small" style="margin-bottom:8px">' + (mejor ? '<b style="color:#1f9d6b">Va mejor:</b> ' + gNombre(mejor.g.id) + ' (' + fix1(mejor.r.prom) + ')' : '') + (peores.length ? ' &nbsp;·&nbsp; <b style="color:#c0392b">Más refuerzo:</b> ' + peores.slice(0, 3).map(f => gNombre(f.g.id) + ' (' + fix1(f.r.prom) + ')').join(', ') : ' &nbsp;·&nbsp; Ningún grupo necesita refuerzo urgente.') + '</div>';
+  if (con.length > 1) h += '<div class="small" style="margin-bottom:8px">' + (mejor ? '<b style="color:#4d6b2c">Va mejor:</b> ' + gNombre(mejor.g.id) + ' (' + fix1(mejor.r.prom) + ')' : '') + (peores.length ? ' &nbsp;·&nbsp; <b style="color:#c0392b">Más refuerzo:</b> ' + peores.slice(0, 3).map(f => gNombre(f.g.id) + ' (' + fix1(f.r.prom) + ')').join(', ') : ' &nbsp;·&nbsp; Ningún grupo necesita refuerzo urgente.') + '</div>';
   h += '<div class="rk">' + con.map(f => { const tot = f.r.n || 1, seg = [0, 0, 0, 0]; Object.keys(f.r.dist).forEach(k => { seg[bandaDe(Number(k))] += f.r.dist[k]; });
     return '<button class="rkr' + (sg === f.g.id ? ' on' : '') + '" data-act="metDg|' + f.g.id + '"><span class="rkn">' + gNombre(f.g.id) + '</span><span class="rkb">' + seg.map((v, i) => v ? '<i style="width:' + (100 * v / tot) + '%;background:' + BANDAS[i].c + '" title="' + BANDAS[i].n + ': ' + v + '"></i>' : '').join('') + '</span><b class="rkp">' + fix1(f.r.prom) + '</b><span class="badge ' + f.e.k + ' rkt">' + f.e.t + '</span></button>'; }).join('') + '</div>' +
     '<div class="small muted" style="margin-top:8px">Cada barra es el 100% de los alumnos del grupo, por colores. “Refuerzo” = 20% o más reprobados, o promedio 0.4 o más por debajo del de la escuela. “Destaca” = 0.4 o más por encima y menos de 10% reprobados.</div></div>';
@@ -296,7 +296,7 @@ function avMetricas() {
   // bitácora
   h += '<div class="card"><h3>Lo que dice la bitácora</h3><div class="scroll"><table><tr><th>Grupo</th><th class="n">Registros</th><th class="n">Ánimo</th><th class="n">Participación</th><th class="n">Plan cumplido</th><th>Lo más repetido</th></tr>' + gs.map(g => {
     const b = bitStats(g.id), top = Object.keys(b.tags).sort((x, y) => b.tags[y] - b.tags[x]).slice(0, 2).map(t => t + ' (' + b.tags[t] + ')').join(', ');
-    return '<tr><td><b>' + gNombre(g.id) + '</b></td><td class="n">' + b.n + '</td><td class="n">' + (b.animo ? ANIMOS[Math.round(b.animo) - 1] + ' ' + fix1(b.animo) : '—') + '</td><td class="n">' + fix1(b.part) + '</td><td class="n">' + (b.n ? b.planSi + '/' + b.n : '—') + '</td><td class="small">' + esc(top || '—') + '</td></tr>';
+    return '<tr><td><b>' + gNombre(g.id) + '</b></td><td class="n">' + b.n + '</td><td class="n">' + (b.animo ? ANIMOS[Math.round(b.animo) - 1] + ' ' + fix1(b.animo) : '—') + '</td><td class="n">' + fix1(b.part) + '</td><td class="n">' + (b.planSi + b.planParcial + b.planNo ? b.planSi + '/' + (b.planSi + b.planParcial + b.planNo) : '—') + '</td><td class="small">' + esc(top || '—') + '</td></tr>';
   }).join('') + '</table></div></div>';
   return h;
 }
