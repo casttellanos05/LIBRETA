@@ -5,11 +5,11 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const cl = o => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
 const num = v => (typeof v === 'number' && !isNaN(v));
 const fix1 = x => (x == null || isNaN(x) ? '—' : (Math.round(x * 10) / 10).toFixed(1));
-const COLS = ['grupos', 'alumnos', 'horario', 'clases', 'bitacora', 'calificaciones', 'pagos', 'planeaciones', 'cambios'];
+const COLS = ['grupos', 'alumnos', 'horario', 'clases', 'bitacora', 'calificaciones', 'pagos', 'planeaciones', 'cambios', 'asientos'];
 
 const S = {
   db: null, user: null, cfg: cl(CFG_DEF), loaded: {}, slow: false, err: null,
-  grupos: {}, alumnos: {}, horario: {}, clases: {}, bitacora: {}, calificaciones: {}, pagos: {}, planeaciones: {}, cambios: {}, plan: {},
+  grupos: {}, alumnos: {}, horario: {}, clases: {}, bitacora: {}, calificaciones: {}, pagos: {}, planeaciones: {}, cambios: {}, asientos: {}, plan: {},
   metricas: null, view: 'hoy', fecha: null, ui: {}
 };
 const VIEWS = {}, ACT = {}, CHG = {}, INP = {};
@@ -135,6 +135,7 @@ function matActiva() {
   const v = S.view, u = S.ui || {};
   if (v === 'notas') { const n = u.n; return n && n.m ? n.m : null; }
   if (v === 'avance') { const s = u.av || 'resumen'; return (s === 'resumen' || s === 'metricas') && u.met ? u.met.m : null; }
+  if (v === 'asientos') return 'compu';
   if (v === 'temario') return u.pm || 'ingles';
   return null;
 }

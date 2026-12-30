@@ -85,7 +85,7 @@ function claseCard(c, f) {
   const est = mov ? ['warn', 'Clase cambiada'] : e !== 'pendiente' ? [ESTADO_CLS[e], ESTADO_TXT[e]] : f < hoy() ? ['warn', 'Sin registrar'] : null;
   return '<div class="cls m-' + c.materia + ' e-' + e + (mov ? ' mov' : '') + '">' + bandaHTML(c) + '<div class="cbody"><div class="row sp" style="flex-wrap:nowrap;align-items:flex-start"><span class="gtitle">' + gNombre(c.grupoId) + '</span>' + (est ? '<span class="badge ' + est[0] + '">' + est[1] + '</span>' : '') + '</div>' +
     (c.intercambio ? '<div class="small muted">Intercambiada (antes: ' + gNombre(c.intercambio.grupoId) + ' ' + MAT_NOMBRE[c.intercambio.materia] + ')</div>' : '') +
-    ((e === 'pendiente' || esDada(c)) ? plan : '') + bit + acc + '</div></div>';
+    ((e === 'pendiente' || esDada(c)) ? plan : '') + (c.materia === 'compu' && (e === 'pendiente' || esDada(c)) && (f >= hoy() || S.asientos[c.key]) ? '<button class="btn asbtn" data-act="asientos|' + c.key + '">Mis asientos</button>' : '') + bit + acc + '</div></div>';
 }
 
 /* Siguiente clase del plan; si esta clase se marcó como evaluación, es de evaluación y no avanza el plan. */

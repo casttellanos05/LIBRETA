@@ -98,9 +98,9 @@ function evalResumen() {
 
 VIEWS.avance = function () {
   const sub = S.ui.av || 'resumen';
-  let h = '<div class="row sp" style="margin-bottom:10px"><div><h2>Avance</h2><div class="muted">Dónde va cada grupo y cómo van los resultados.</div></div><div class="seg">' + [['resumen', 'Resumen'], ['grupos', 'Por grupo'], ['metricas', 'Métricas'], ['cambios', 'Cambios'], ['reporte', 'Reporte final']].map(x => '<button class="' + (sub === x[0] ? 'on' : '') + '" data-act="avSub|' + x[0] + '">' + x[1] + (x[0] === 'cambios' && pendientes().length ? ' (' + pendientes().length + ')' : '') + '</button>').join('') + '</div></div>';
+  let h = '<div class="row sp" style="margin-bottom:10px"><div><h2>Avance</h2><div class="muted">Dónde va cada grupo y cómo van los resultados.</div></div><div class="seg">' + [['resumen', 'Resumen'], ['clase', 'En qué clase va'], ['grupos', 'Por grupo'], ['metricas', 'Métricas'], ['cambios', 'Cambios'], ['reporte', 'Reporte final']].map(x => '<button class="' + (sub === x[0] ? 'on' : '') + '" data-act="avSub|' + x[0] + '">' + x[1] + (x[0] === 'cambios' && pendientes().length ? ' (' + pendientes().length + ')' : '') + '</button>').join('') + '</div></div>';
   if (!Object.keys(S.grupos).length) return h + '<div class="card empty">Todavía no hay grupos.</div>';
-  return h + (sub === 'resumen' ? evalResumen() : '') + ({ resumen: avResumen, grupos: avGrupos, metricas: avMetricas, cambios: avCambios, reporte: avReporte }[sub])();
+  return h + (sub === 'resumen' ? evalResumen() : '') + ({ resumen: avResumen, clase: avClase, grupos: avGrupos, metricas: avMetricas, cambios: avCambios, reporte: avReporte }[sub])();
 };
 ACT.avSub = (el, s) => { S.ui.av = s; render(); };
 const pendientes = () => Object.values(S.cambios).filter(c => c.estado === 'pendiente');
@@ -125,7 +125,7 @@ function trim1Card() {
   const gs = gruposCompu(); if (!gs.length) return '';
   const falta = gs.filter(g => posicion(g.id, 'compu') < CLASES_TRIM1 || nivelDe(g.id, 'compu') !== Number(g.grado));
   if (S.ui.trim1) return '<div class="note row sp" style="margin-bottom:12px"><span>Listo: Computación va en la clase ' + (CLASES_TRIM1 + 1) + ' en ' + S.ui.trim1.length + ' grupos.</span><button class="btn sm" data-act="trim1Deshacer">Deshacer</button></div>';
-  if (!falta.length) return '';
+  if (!falta.length || gs.some(g => g.claseManual)) return ''; // si ya acomodó a mano, este botón le borraría lo elegido
   return '<div class="note row sp" style="margin-bottom:12px"><span><b>Computación:</b> dar por visto el primer trimestre (clases 1 a ' + CLASES_TRIM1 + ') en todos los grupos.</span><button class="btn sm" data-act="trim1Visto">Marcar como visto</button></div>';
 }
 ACT.trim1Visto = () => ask('Los <b>' + gruposCompu().length + ' grupos</b> de Computación quedarán en la <b>clase ' + (CLASES_TRIM1 + 1) + '</b>, y su nivel será igual a su grado (2.º = Nivel 2 … 6.º = Nivel 6). Inglés, cobros y calificaciones no cambian.', () => {
@@ -139,6 +139,51 @@ ACT.trim1Visto = () => ask('Los <b>' + gruposCompu().length + ' grupos</b> de Co
 ACT.trim1Deshacer = () => {
   (S.ui.trim1 || []).forEach(x => { const g = cl(S.grupos[x.id]); if (!g) return; g.ajuste = g.ajuste || {}; g.ajuste.compu = x.aj; g.nivelCompu = x.nv; save('grupos', x.id, g); });
   S.ui.trim1 = null; markMetricas(); toast('Quedó como estaba', 'ok'); render();
+};
+/* v32: elegir a mano en qué clase (y nivel) va cada grupo. "n" es la clase que le toca la próxima vez. */
+function ponClase(id, mat, n) {
+  const g = cl(S.grupos[id]); g.ajuste = g.ajuste || {};
+  g.ajuste[mat] = n - 1 - cuentaDadas(id, mat); if (mat === 'compu') g.claseManual = true;
+  save('grupos', id, g);
+}
+const fotoGrupo = (id, mat) => { const g = S.grupos[id]; return { id, mat, aj: (g.ajuste && g.ajuste[mat]) || 0, nv: (mat === 'compu' ? g.nivelCompu : g.nivel) || null, man: !!g.claseManual }; };
+const gruposMat = mat => ordenGrupos().filter(g => matsDe(g.id).indexOf(mat) >= 0);
+function avClase() {
+  const mat = S.ui.acm = S.ui.acm || 'ingles', gs = gruposMat(mat), antes = S.ui.acAntes;
+  let h = '<div class="card m-' + mat + '"><div class="row sp"><h3 style="margin:0">En qué clase va cada grupo</h3><div class="seg">' + ['ingles', 'compu'].map(m => '<button class="' + (mat === m ? 'on' : '') + '" data-act="acMat|' + m + '">' + MAT_NOMBRE[m] + '</button>').join('') + '</div></div>' +
+    '<p class="muted" style="margin:8px 0 0">Elige la clase que le toca a cada grupo <b>la próxima vez</b>. Se guarda solo y desde ahí sigue avanzando. Cobros y calificaciones no cambian.</p>' +
+    (antes ? '<div class="note row sp" style="margin-top:10px"><span>' + esc(antes.txt) + '</span><button class="btn sm" data-act="acDeshacer">Deshacer</button></div>' : '');
+  if (!gs.length) return h + '<div class="empty">No hay grupos con ' + MAT_NOMBRE[mat] + '.</div></div>';
+  h += gs.map(g => {
+    const si = sigClase(g.id, mat), k = g.id + '|' + mat; let ops = '';
+    for (let n = 1; n <= si.total; n++) { const d = claseN(mat, si.nivel, n); ops += '<option value="' + n + '"' + (n === si.n ? ' selected' : '') + '>Clase ' + n + (d ? ' · ' + esc(d.titulo || d.tema) : '') + '</option>'; }
+    ops += '<option value="' + (si.total + 1) + '"' + (si.fin ? ' selected' : '') + '>Nivel completo</option>';
+    return '<div class="acf"><b class="gtitle">' + gNombre(g.id) + '</b><label class="f">Nivel<select data-chg="acNivel|' + k + '">' + NIVS.map(n => '<option value="' + n + '"' + (n === si.nivel ? ' selected' : '') + '>' + n + ' · ' + esc(nomNivel(mat, n)) + '</option>').join('') + '</select></label><label class="f">Le toca<select data-chg="acClase|' + k + '">' + ops + '</select></label>' +
+      (si.ev ? '<div class="small muted acn">Su siguiente clase es de evaluación; después sigue la que elijas.</div>' : '') + (!si.cargado ? '<div class="small muted acn">No hay plan cargado de este nivel en este aparato.</div>' : '') + '</div>';
+  }).join('');
+  return h + '<div class="acf act"><b>Todos</b><label class="f">Poner a todos en la<select id="actodos" data-chg="acN">' + Array.from({ length: Math.max(...gs.map(g => sigClase(g.id, mat).total)) }, (_, i) => '<option value="' + (i + 1) + '"' + (S.ui.acN === i + 1 ? ' selected' : '') + '>Clase ' + (i + 1) + '</option>').join('') + '</select></label><button class="btn" data-act="acTodos|' + mat + '">Aplicar a los ' + gs.length + ' grupos</button></div></div>';
+}
+ACT.acMat = (el, m) => { S.ui.acm = m; S.ui.acAntes = null; S.ui.acN = null; render(); };
+ACT.acIr = (el, m) => { S.ui.av = 'clase'; S.ui.acm = m; S.ui.acAntes = null; ir('avance'); };
+CHG.acN = el => { S.ui.acN = Number(el.value); }; // si la pantalla se refresca, no se pierde lo elegido
+function acListo(fotos, txt) { S.ui.acAntes = { fotos, txt }; markMetricas(); toast(txt, 'ok'); render(); }
+const acTexto = (id, mat) => { const si = sigClase(id, mat); return gNombre(id) + ' · ' + MAT_NOMBRE[mat] + ': nivel ' + si.nivel + ', ' + (si.fin ? 'nivel completo' : 'clase ' + si.n); };
+CHG.acClase = (el, id, mat) => { const f = fotoGrupo(id, mat); ponClase(id, mat, Number(el.value)); acListo([f], acTexto(id, mat)); };
+CHG.acNivel = (el, id, mat) => {
+  const f = fotoGrupo(id, mat), g = cl(S.grupos[id]); g[mat === 'compu' ? 'nivelCompu' : 'nivel'] = Number(el.value);
+  if (mat === 'ingles' && !g.nivelCompu && matsDe(id).indexOf('compu') >= 0) g.nivelCompu = nivelDe(id, 'compu'); // sin nivel propio, Computación copiaba el de Inglés
+  if (mat === 'compu') g.claseManual = true;
+  save('grupos', id, g); acListo([f], acTexto(id, mat));
+};
+ACT.acTodos = (el, mat) => {
+  const n = Number($('#actodos').value), gs = gruposMat(mat);
+  ask('Los <b>' + gs.length + ' grupos</b> de ' + MAT_NOMBRE[mat] + ' quedarán en la <b>clase ' + n + '</b>. El nivel de cada uno no cambia.', () => {
+    const f = gs.map(g => fotoGrupo(g.id, mat)); gs.forEach(g => ponClase(g.id, mat, n)); acListo(f, MAT_NOMBRE[mat] + ': ' + gs.length + ' grupos en la clase ' + n);
+  }, 'Aplicar');
+};
+ACT.acDeshacer = () => {
+  ((S.ui.acAntes && S.ui.acAntes.fotos) || []).forEach(x => { const g = cl(S.grupos[x.id]); if (!g) return; g.ajuste = g.ajuste || {}; g.ajuste[x.mat] = x.aj; if (x.mat === 'compu') { g.nivelCompu = x.nv; g.claseManual = x.man; } else g.nivel = x.nv; save('grupos', x.id, g); });
+  S.ui.acAntes = null; markMetricas(); toast('Quedó como estaba', 'ok'); render();
 };
 function avGrupos() {
   return trim1Card() + '<div class="grid2">' + ordenGrupos().map(g => {
@@ -167,7 +212,7 @@ ACT.ajusta = (el, id, mat, d) => {
 ACT.irClase = (el, id, mat) => {
   const inp = $('#ir' + id + mat), n = parseInt(inp && inp.value, 10), si = sigClase(id, mat);
   if (!(n >= 1 && n <= si.total)) { toast('Escribe un número de clase de 1 a ' + si.total, 'bad'); return; }
-  const g = cl(S.grupos[id]); g.ajuste = g.ajuste || {}; g.ajuste[mat] = (g.ajuste[mat] || 0) + (n - 1 - si.pos); save('grupos', id, g); toast(gNombre(id) + ' ahora va en la clase ' + n, 'ok'); render();
+  ponClase(id, mat, n); toast(gNombre(id) + ' ahora va en la clase ' + n, 'ok'); render();
 };
 
 /* ---------- métricas de un alumno (para el menú de cada niño) ---------- */

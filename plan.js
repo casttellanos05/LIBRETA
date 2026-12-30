@@ -53,11 +53,14 @@ const planMeta = mat => S.plan['m:' + mat] || {};
 function nomNivel(mat, n) { const m = planMeta(mat); return (m.niveles && m.niveles[n]) || (mat === 'compu' ? NIVELES_C : NIVELES)[n] || ('Nivel ' + n); }
 const nivelDe = (gid, mat) => { const g = S.grupos[gid]; if (!g) return 1; return mat === 'compu' ? (g.nivelCompu || g.nivel || 1) : (g.nivel || 1); };
 const evalActiva = (gid, mat) => { const g = S.grupos[gid]; return (g && g.evalFase && g.evalFase[mat]) || null; };
-function posicion(gid, mat) {
-  mat = mat || 'ingles'; const g = S.grupos[gid]; if (!g) return 0;
+function cuentaDadas(gid, mat) {
   const dadas = listaDadas(gid, mat).filter(c => c.tipo !== 'eval').length;
   const rep = Object.values(S.bitacora).filter(b => b.grupoId === gid && b.materia === mat && b.repetir).length;
-  return Math.max(0, dadas - rep + ((g.ajuste && g.ajuste[mat]) || 0));
+  return dadas - rep;
+}
+function posicion(gid, mat) {
+  mat = mat || 'ingles'; const g = S.grupos[gid]; if (!g) return 0;
+  return Math.max(0, cuentaDadas(gid, mat) + ((g.ajuste && g.ajuste[mat]) || 0));
 }
 function sigClase(gid, mat) {
   const nv = nivelDe(gid, mat), pos = posicion(gid, mat), n = pos + 1, ev = evalActiva(gid, mat), arr = planNivel(mat, nv), max = arr.length ? arr[arr.length - 1].n : 0, total = Math.max(CLASES_POR_NIVEL, max);
@@ -211,7 +214,7 @@ VIEWS.temario = function () {
   let h = '<div class="row sp" style="margin-bottom:12px"><div><h2>Plan académico</h2><div class="muted">Las clases de cada nivel, tal como las preparas en tu Excel.</div></div><div class="seg">' + ['ingles', 'compu'].map(m => '<button class="' + (mat === m ? 'on' : '') + '" data-act="planMat|' + m + '">' + MAT_NOMBRE[m] + '</button>').join('') + '</div></div>';
   const tot = NIVS.reduce((s, n) => s + planNivel(mat, n).length, 0), borr = NIVS.reduce((s, n) => s + planNivel(mat, n).filter(d => d.borrador).length, 0);
   h += '<div class="card"><div class="row" style="gap:22px"><div class="kpi"><b>' + tot + '</b><span>clases cargadas</span></div><div class="kpi"><b>' + NIVS.filter(n => planNivel(mat, n).length).length + '/10</b><span>niveles con plan</span></div><div class="kpi"><b>' + borr + '</b><span>borradores por revisar</span></div></div>' +
-    '<div class="small muted" style="margin-top:8px">' + (M.cargado ? 'Última carga: ' + esc(M.cargado) + (M.archivo ? ' · ' + esc(M.archivo) : '') + '.' : 'Todavía no hay plan de ' + MAT_NOMBRE[mat] + '.') + '</div></div>';
+    '<div class="small muted" style="margin-top:8px">' + (M.cargado ? 'Última carga: ' + esc(M.cargado) + (M.archivo ? ' · ' + esc(M.archivo) : '') + '.' : 'Todavía no hay plan de ' + MAT_NOMBRE[mat] + '.') + '</div><div style="margin-top:10px"><button class="btn" data-act="acIr|' + mat + '">Elegir en qué clase va cada grupo</button></div></div>';
   if (!PLAN.ok()) h += '<div class="card note warn">Este navegador no permite guardar el plan de forma permanente; se perderá al cerrar la app.</div>';
   if (S.ui.planOk) h += '<div class="card note"><b>✓ ' + esc(S.ui.planOk) + '</b></div>';
   if (S.ui.planAvisos && S.ui.planAvisos.length) h += '<div class="card note warn"><b>Revisa estos detalles del archivo:</b><ul style="margin:6px 0 0 18px;padding:0">' + S.ui.planAvisos.slice(0, 14).map(a => '<li>' + esc(a) + '</li>').join('') + '</ul>' + (S.ui.planAvisos.length > 14 ? '<div class="small">y ' + (S.ui.planAvisos.length - 14) + ' más…</div>' : '') + '</div>';
