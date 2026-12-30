@@ -118,8 +118,30 @@ function chipsRegistro(gid, mat, si) {
   }
   return h + '</div>';
 }
+/* v31: el primer trimestre de Computación (clases 1 a 10) se da por visto en todos los grupos, y el nivel queda igual que el grado */
+const CLASES_TRIM1 = 10;
+const gruposCompu = () => ordenGrupos().filter(g => matsDe(g.id).indexOf('compu') >= 0);
+function trim1Card() {
+  const gs = gruposCompu(); if (!gs.length) return '';
+  const falta = gs.filter(g => posicion(g.id, 'compu') < CLASES_TRIM1 || nivelDe(g.id, 'compu') !== Number(g.grado));
+  if (S.ui.trim1) return '<div class="note row sp" style="margin-bottom:12px"><span>Listo: Computación va en la clase ' + (CLASES_TRIM1 + 1) + ' en ' + S.ui.trim1.length + ' grupos.</span><button class="btn sm" data-act="trim1Deshacer">Deshacer</button></div>';
+  if (!falta.length) return '';
+  return '<div class="note row sp" style="margin-bottom:12px"><span><b>Computación:</b> dar por visto el primer trimestre (clases 1 a ' + CLASES_TRIM1 + ') en todos los grupos.</span><button class="btn sm" data-act="trim1Visto">Marcar como visto</button></div>';
+}
+ACT.trim1Visto = () => ask('Los <b>' + gruposCompu().length + ' grupos</b> de Computación quedarán en la <b>clase ' + (CLASES_TRIM1 + 1) + '</b>, y su nivel será igual a su grado (2.º = Nivel 2 … 6.º = Nivel 6). Inglés, cobros y calificaciones no cambian.', () => {
+  const antes = [];
+  gruposCompu().forEach(g0 => {
+    const g = cl(g0); antes.push({ id: g.id, aj: (g.ajuste && g.ajuste.compu) || 0, nv: g.nivelCompu || null });
+    g.ajuste = g.ajuste || {}; g.ajuste.compu = (g.ajuste.compu || 0) + CLASES_TRIM1 - posicion(g.id, 'compu'); g.nivelCompu = Number(g.grado); save('grupos', g.id, g);
+  });
+  S.ui.trim1 = antes; markMetricas(); toast('Primer trimestre de Computación marcado como visto', 'ok'); render();
+}, 'Marcar como visto');
+ACT.trim1Deshacer = () => {
+  (S.ui.trim1 || []).forEach(x => { const g = cl(S.grupos[x.id]); if (!g) return; g.ajuste = g.ajuste || {}; g.ajuste.compu = x.aj; g.nivelCompu = x.nv; save('grupos', x.id, g); });
+  S.ui.trim1 = null; markMetricas(); toast('Quedó como estaba', 'ok'); render();
+};
 function avGrupos() {
-  return '<div class="grid2">' + ordenGrupos().map(g => {
+  return trim1Card() + '<div class="grid2">' + ordenGrupos().map(g => {
     const b = bitStats(g.id);
     let h = '<div class="card"><div class="row sp"><span class="gtitle">' + gNombre(g.id) + '</span><span class="small muted">' + alumnosDe(g.id).length + ' alumnos</span></div>';
     matsDe(g.id).forEach(mat => {

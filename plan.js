@@ -120,7 +120,7 @@ function periodoSug(gid, mat) {
 /* ---------- HTML de una clase del plan ---------- */
 function claseHTML(d, abierto) {
   if (!d) return '';
-  const act = (d.acts || []).map(a => '<tr><td style="white-space:nowrap;vertical-align:top" class="muted">' + esc(a.min) + '</td><td><span class="badge">' + esc(a.bloque) + '</span> <b>' + esc(a.nombre) + '</b><div class="small" style="margin-top:2px">' + esc(a.desarrollo) + '</div></td></tr>').join('');
+  const act = (d.acts || []).map(a => '<tr><td style="white-space:nowrap;vertical-align:top" class="muted">' + esc(a.min) + '</td><td><span class="badge">' + esc(a.bloque) + '</span> <b>' + esc(a.nombre) + '</b><div class="small" style="margin-top:2px;white-space:pre-wrap">' + esc(a.desarrollo) + '</div></td></tr>').join('');
   const ml = matLineas(d), claves = Object.keys(ml);
   return (d.objetivo ? '<h4>Objetivo</h4><p style="margin:0">' + esc(d.objetivo) + '</p>' : '') +
     (d.lenguaje ? '<h4>Lenguaje de la clase</h4><div class="chips">' + partes(d.lenguaje).map(x => '<span class="badge">' + esc(x) + '</span>').join('') + '</div>' : '') +
